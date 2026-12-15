@@ -666,25 +666,60 @@
     }
   });
 
-  // Camera
-  document.getElementById("btnCamera").addEventListener("click", async e => {
-    e.stopPropagation();
+ // Camera
+document.getElementById("btnCamera").addEventListener("click", async (e) => {
+  e.stopPropagation();
+
+  // Cek secure context
+  if (!window.isSecureContext) {
+    log("Kamera hanya bisa dipakai di HTTPS atau localhost. Jangan buka lewat file:// — pakai Live Server.");
+    alert("Kamera hanya bisa di localhost / HTTPS.\n\nBuka pakai Live Server atau:\npython -m http.server");
+    return;
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    log("Browser ini tidak mendukung akses kamera.");
+    return;
+  }
+
+  try {
+    stopCamera();
+
+    let stream = null;
+    // Coba kamera belakang dulu, kalau gagal pakai kamera apa saja
     try {
-      stopCamera();
-      cameraStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 1280 } },
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 1280 } },
         audio: false
       });
-      videoPreview.srcObject = cameraStream;
-      videoPreview.style.display = "block";
-      imgPreview.style.display = "none";
-      btnCapture.style.display = "inline-block";
-      btnDetect.disabled = true;
-      log("Kamera aktif. Arahkan ke papan lalu tekan Ambil Foto.");
-    } catch (err) {
-      log("Kamera gagal: " + err.message);
+    } catch (err1) {
+      console.warn("Environment camera failed, trying any camera...", err1);
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false
+      });
     }
-  });
+
+    cameraStream = stream;
+    videoPreview.srcObject = cameraStream;
+    videoPreview.style.display = "block";
+    imgPreview.style.display = "none";
+    btnCapture.style.display = "inline-block";
+    btnDetect.disabled = true;
+    log("Kamera aktif. Arahkan ke papan lalu tekan Ambil Foto.");
+  } catch (err) {
+    let msg = err.message;
+    if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
+      msg = "Izin kamera ditolak. Klik ikon gembok/kamera di address bar lalu izinkan.";
+    } else if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") {
+      msg = "Tidak ditemukan kamera di perangkat ini.";
+    } else if (err.name === "NotReadableError") {
+      msg = "Kamera sedang dipakai aplikasi lain.";
+    }
+    log("Kamera gagal: " + msg);
+    console.error(err);
+  }
+});
 
   function stopCamera() {
     if (cameraStream) {

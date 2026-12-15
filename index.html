@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catsudoku Solver</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #1a2332;
+      --surface2: #243044;
+      --border: #2d3a4f;
+      --text: #e7ecf3;
+      --muted: #8b9bb4;
+      --accent: #7c9cff;
+      --accent-dim: #5a7ae0;
+      --success: #3dd68c;
+      --danger: #ff6b6b;
+      --radius: 12px;
+      --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .app { max-width: 1100px; margin: 0 auto; padding: 20px 14px 50px; }
+    header { text-align: center; margin-bottom: 22px; }
+    header h1 { font-size: 1.7rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 4px; }
+    header p { color: var(--muted); font-size: 0.92rem; }
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    .panel h2 {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: flex-end; }
+    label.ctrl { display: flex; flex-direction: column; gap: 3px; font-size: 0.78rem; color: var(--muted); }
+    select, button {
+      font: inherit; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text); padding: 7px 11px; cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    select:hover, button:hover { background: #2c3b52; border-color: #3d4f6a; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #0b1020; font-weight: 600; }
+    button.primary:hover { background: var(--accent-dim); }
+    button.success { background: var(--success); border-color: var(--success); color: #062016; font-weight: 600; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .board-wrap { position: relative; display: inline-block; max-width: 100%; overflow: auto; }
+    .board {
+      display: grid; gap: 0; border: 2px solid var(--border); border-radius: 8px;
+      overflow: hidden; background: #0a0e14; user-select: none; touch-action: none;
+    }
+    .cell {
+      width: 48px; height: 48px; display: flex; align-items: center; justify-content: center;
+      font-size: 1.3rem; position: relative; cursor: crosshair;
+      border: 1px solid rgba(255,255,255,0.07); transition: filter 0.1s;
+    }
+    .cell:hover { filter: brightness(1.12); }
+    .cell.fixed-cat::after, .cell.solved-cat::after {
+      content: "🐱"; position: absolute; font-size: 1.45rem; pointer-events: none;
+    }
+    .cell.fixed-cat::after { filter: drop-shadow(0 0 3px #fff); }
+    .cell.solved-cat::after { filter: drop-shadow(0 0 5px rgba(255,179,71,0.85)); }
+    .cell.hidden-mark {
+      background: #6b7280 !important;
+      filter: grayscale(0.35) brightness(0.88);
+    }
+    .cell.hidden-mark::before {
+      content: "✕"; position: absolute; font-size: 1.1rem; color: rgba(255,255,255,0.8);
+      font-weight: 700; z-index: 1;
+    }
+
+    /* Region colors — matched to Catsudoku pastel palette */
+    .r0  { background: #75bed1; }  /* cyan / sky */
+    .r1  { background: #ed91a6; }  /* pink / rose */
+    .r2  { background: #f1a273; }  /* orange / peach */
+    .r3  { background: #b094de; }  /* purple / lavender */
+    .r4  { background: #f6c978; }  /* yellow / gold */
+    .r5  { background: #abce8a; }  /* lime green */
+    .r6  { background: #6dc7bd; }  /* teal / mint */
+    .r7  { background: #acb878; }  /* olive / sage */
+    .r8  { background: #e66692; }  /* magenta */
+    .r9  { background: #8bb8e8; }  /* light blue */
+    .r10 { background: #c9a0dc; }  /* soft violet */
+    .r11 { background: #90c8a0; }  /* sage */
+
+    .side-stack { display: flex; flex-direction: column; gap: 14px; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat { background: var(--surface2); border-radius: 8px; padding: 9px 11px; }
+    .stat .label { font-size: 0.72rem; color: var(--muted); }
+    .stat .value { font-size: 1.1rem; font-weight: 600; }
+    .log {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem;
+      background: #0a0e14; border: 1px solid var(--border); border-radius: 8px;
+      padding: 9px 11px; max-height: 160px; overflow-y: auto; color: var(--muted); white-space: pre-wrap;
+    }
+    .hint { font-size: 0.8rem; color: var(--muted); margin-top: 10px; line-height: 1.45; }
+    .hint strong { color: var(--text); }
+    .region-palette { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .swatch {
+      width: 28px; height: 28px; border-radius: 6px; border: 2px solid transparent; cursor: pointer;
+    }
+    .swatch.active { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+    .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .preset-row button { font-size: 0.78rem; padding: 5px 9px; }
+    footer { margin-top: 28px; text-align: center; font-size: 0.78rem; color: var(--muted); }
+    .badge {
+      display: inline-block; font-size: 0.7rem; padding: 2px 7px; border-radius: 99px;
+      background: var(--surface2); color: var(--muted); margin-left: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>🐱 Catsudoku Solver</h1>
+      <p>Manual region painting · fixed cat · hidden box · exact rules</p>
+    </header>
+
+    <div class="layout">
+      <div>
+        <div class="panel">
+          <h2>Papan <span class="badge" id="nBadge">4×4</span></h2>
+          <div class="controls">
+            <label class="ctrl">
+              Ukuran (N)
+              <select id="sizeSelect">
+                <option value="4" selected>4×4</option>
+                <option value="5">5×5</option>
+                <option value="6">6×6</option>
+                <option value="7">7×7</option>
+                <option value="8">8×8</option>
+                <option value="9">9×9</option>
+                <option value="10">10×10</option>
+                <option value="11">11×11</option>
+                <option value="12">12×12</option>
+              </select>
+            </label>
+            <label class="ctrl">
+              Mode
+              <select id="modeSelect">
+                <option value="paint">Cat Region</option>
+                <option value="flood">Flood Fill</option>
+                <option value="cat">Tandai Cat (fixed)</option>
+                <option value="hidden">Tandai Hidden</option>
+                <option value="erase">Hapus</option>
+              </select>
+            </label>
+            <button id="btnClear" type="button">Reset</button>
+            <button id="btnSolve" class="primary" type="button">Solve</button>
+          </div>
+
+          <div class="preset-row" id="presetRow">
+            <button type="button" data-preset="4">Load L1 4×4</button>
+            <button type="button" data-preset="7">Load L8 7×7</button>
+            <button type="button" data-preset="8">Load L11 8×8</button>
+            <button type="button" data-preset="9">Load L19 9×9</button>
+            <button type="button" data-preset="10">Load L24 10×10</button>
+          </div>
+
+          <div class="board-wrap">
+            <div class="board" id="board"></div>
+          </div>
+          <p class="hint">
+            <strong>Cara pakai:</strong> Pilih warna di palette → mode <strong>Cat Region</strong> / <strong>Flood Fill</strong> → cat semua sel.
+            Pastikan jumlah region = N. Mode <strong>Tandai Hidden</strong> untuk kotak abu-abu (tidak boleh cat).
+            Mode <strong>Tandai Cat</strong> untuk kucing yang sudah ada di soal.
+          </p>
+        </div>
+      </div>
+
+      <div class="side-stack">
+        <div class="panel">
+          <h2>Region Aktif</h2>
+          <div class="region-palette" id="palette"></div>
+          <p class="hint" style="margin-top:8px">Klik swatch untuk pilih warna region. Urutan warna mengikuti palette game.</p>
+        </div>
+
+        <div class="panel">
+          <h2>Hasil Solver</h2>
+          <div class="stats">
+            <div class="stat"><div class="label">Waktu</div><div class="value" id="statTime">—</div></div>
+            <div class="stat"><div class="label">Node</div><div class="value" id="statNodes">—</div></div>
+            <div class="stat"><div class="label">Region</div><div class="value" id="statRegions">0</div></div>
+            <div class="stat"><div class="label">Status</div><div class="value" id="statStatus">Siap</div></div>
+          </div>
+          <div class="log" id="log">Siap. Cat region secara manual, lalu Solve.</div>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      Rules: 1 cat / row · 1 cat / column · 1 cat / region warna · tidak boleh bersentuhan (8 arah) · hidden box = forbidden
+    </footer>
+  </div>
+
+  <script>
+  /* ================================================================
+     Catsudoku Solver — Manual only
+     Rules:
+       1. Exactly one cat per row
+       2. Exactly one cat per column
+       3. Exactly one cat per color region
+       4. Cats never touch (8 directions)
+       5. Hidden cells cannot hold a cat
+     ================================================================ */
+
+  const REGION_COLORS = 12;
+  let N = 4;
+  let regions = [];
+  let fixedCats = [];
+  let hiddenCells = [];
+  let solution = null;
+  let activeRegion = 0;
+  let isPainting = false;
+  let nodesExplored = 0;
+
+  const boardEl = document.getElementById("board");
+  const sizeSelect = document.getElementById("sizeSelect");
+  const modeSelect = document.getElementById("modeSelect");
+  const paletteEl = document.getElementById("palette");
+  const logEl = document.getElementById("log");
+  const nBadge = document.getElementById("nBadge");
+
+  function log(msg) {
+    const t = new Date().toLocaleTimeString("id-ID", { hour12: false });
+    logEl.textContent = `[${t}] ${msg}\n` + logEl.textContent.slice(0, 1600);
+  }
+
+  function createEmpty() {
+    regions = Array.from({ length: N }, () => Array(N).fill(-1));
+    fixedCats = Array.from({ length: N }, () => Array(N).fill(false));
+    hiddenCells = Array.from({ length: N }, () => Array(N).fill(false));
+    solution = null;
+  }
+
+  function countRegions() {
+    const s = new Set();
+    for (let r = 0; r < N; r++)
+      for (let c = 0; c < N; c++)
+        if (regions[r][c] >= 0) s.add(regions[r][c]);
+    return s.size;
+  }
+
+  function updateStats() {
+    document.getElementById("statRegions").textContent = countRegions();
+  }
+
+  function renderBoard() {
+    const cellSize = N >= 10 ? 40 : N >= 8 ? 44 : 48;
+    boardEl.style.gridTemplateColumns = `repeat(${N}, ${cellSize}px)`;
+    boardEl.innerHTML = "";
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        cell.style.width = cellSize + "px";
+        cell.style.height = cellSize + "px";
+        cell.dataset.r = r; cell.dataset.c = c;
+        const rid = regions[r][c];
+        if (rid >= 0) cell.classList.add(`r${rid % REGION_COLORS}`);
+        if (fixedCats[r][c]) cell.classList.add("fixed-cat");
+        else if (solution && solution[r] === c) cell.classList.add("solved-cat");
+        if (hiddenCells[r][c]) cell.classList.add("hidden-mark");
+        cell.addEventListener("mousedown", e => { e.preventDefault(); isPainting = true; applyPaint(r, c); });
+        cell.addEventListener("mouseenter", () => { if (isPainting) applyPaint(r, c); });
+        boardEl.appendChild(cell);
+      }
+    }
+    updateStats();
+    nBadge.textContent = `${N}×${N}`;
+  }
+
+  function applyPaint(r, c) {
+    const mode = modeSelect.value;
+    if (mode === "paint") {
+      regions[r][c] = activeRegion;
+      fixedCats[r][c] = false;
+    } else if (mode === "flood") {
+      floodFill(r, c, activeRegion);
+    } else if (mode === "cat") {
+      fixedCats[r][c] = !fixedCats[r][c];
+      if (fixedCats[r][c] && regions[r][c] < 0) regions[r][c] = activeRegion;
+    } else if (mode === "hidden") {
+      hiddenCells[r][c] = !hiddenCells[r][c];
+    } else if (mode === "erase") {
+      regions[r][c] = -1;
+      fixedCats[r][c] = false;
+      hiddenCells[r][c] = false;
+    }
+    solution = null;
+    document.getElementById("statStatus").textContent = "Diedit";
+    renderBoard();
+  }
+
+  function floodFill(sr, sc, newId) {
+    const old = regions[sr][sc];
+    if (old === newId) return;
+    const stack = [[sr, sc]];
+    const seen = new Set([`${sr},${sc}`]);
+    while (stack.length) {
+      const [r, c] = stack.pop();
+      regions[r][c] = newId;
+      for (const [dr, dc] of [[0,1],[0,-1],[1,0],[-1,0]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr < 0 || nr >= N || nc < 0 || nc >= N) continue;
+        const key = `${nr},${nc}`;
+        if (seen.has(key)) continue;
+        if (regions[nr][nc] === old) { seen.add(key); stack.push([nr, nc]); }
+      }
+    }
+  }
+
+  function renderPalette() {
+    paletteEl.innerHTML = "";
+    const count = Math.max(N, 4);
+    for (let i = 0; i < count; i++) {
+      const sw = document.createElement("div");
+      sw.className = `swatch r${i % REGION_COLORS}` + (i === activeRegion ? " active" : "");
+      sw.title = `Region ${i}`;
+      sw.addEventListener("click", () => { activeRegion = i; renderPalette(); });
+      paletteEl.appendChild(sw);
+    }
+  }
+
+  /* -------------------- Solver -------------------- */
+  function solveCatsudoku(regionGrid, fixed, hidden) {
+    const n = regionGrid.length;
+    nodesExplored = 0;
+    const hid = hidden || Array.from({ length: n }, () => Array(n).fill(false));
+
+    const used = new Set();
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++) {
+        const id = regionGrid[r][c];
+        if (id < 0 || id >= n) return { ok: false, error: `Sel (${r},${c}) belum di-paint / region invalid` };
+        used.add(id);
+      }
+    if (used.size !== n) return { ok: false, error: `Harus tepat ${n} region. Sekarang: ${used.size}` };
+
+    const placement = new Int16Array(n).fill(-1);
+    let freeCols = (1 << n) - 1;
+    let freeRegs = (1 << n) - 1;
+
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (fixed[r][c]) {
+          if (hid[r][c]) return { ok: false, error: `Fixed cat tidak boleh di hidden (${r},${c})` };
+          if (placement[r] !== -1) return { ok: false, error: `Dua fixed cat di baris ${r}` };
+          const reg = regionGrid[r][c];
+          if (((freeCols >> c) & 1) === 0) return { ok: false, error: `Kolom ${c} sudah dipakai fixed` };
+          if (((freeRegs >> reg) & 1) === 0) return { ok: false, error: `Region ${reg} sudah punya fixed cat` };
+          for (let pr = 0; pr < n; pr++) {
+            if (pr === r || placement[pr] === -1) continue;
+            const pc = placement[pr];
+            if (Math.abs(pr - r) <= 1 && Math.abs(pc - c) <= 1)
+              return { ok: false, error: `Fixed cats saling sentuh` };
+          }
+          placement[r] = c;
+          freeCols ^= (1 << c);
+          freeRegs ^= (1 << reg);
+        }
+      }
+    }
+
+    function isSafe(row, col) {
+      if (hid[row][col]) return false;
+      for (let pr = 0; pr < n; pr++) {
+        if (placement[pr] === -1) continue;
+        const pc = placement[pr];
+        if (Math.abs(pr - row) <= 1 && Math.abs(pc - col) <= 1) return false;
+      }
+      return true;
+    }
+
+    function bt(row) {
+      nodesExplored++;
+      if (row === n) return true;
+      if (placement[row] !== -1) return bt(row + 1);
+
+      let cols = freeCols;
+      while (cols) {
+        const col = 31 - Math.clz32(cols & -cols);
+        cols ^= (1 << col);
+        const reg = regionGrid[row][col];
+        if (((freeRegs >> reg) & 1) === 0) continue;
+        if (!isSafe(row, col)) continue;
+
+        placement[row] = col;
+        freeCols ^= (1 << col);
+        freeRegs ^= (1 << reg);
+        if (bt(row + 1)) return true;
+        freeCols ^= (1 << col);
+        freeRegs ^= (1 << reg);
+        placement[row] = -1;
+      }
+      return false;
+    }
+
+    const t0 = performance.now();
+    const found = bt(0);
+    const elapsed = performance.now() - t0;
+
+    if (!found) return { ok: false, error: "Tidak ada solusi", time: elapsed, nodes: nodesExplored };
+    return { ok: true, placement: Array.from(placement), time: elapsed, nodes: nodesExplored };
+  }
+
+  function doSolve() {
+    const res = solveCatsudoku(regions, fixedCats, hiddenCells);
+    if (!res.ok) {
+      solution = null;
+      document.getElementById("statStatus").textContent = "Gagal";
+      document.getElementById("statTime").textContent = res.time != null ? res.time.toFixed(2) + " ms" : "—";
+      document.getElementById("statNodes").textContent = res.nodes ?? "—";
+      log("✗ " + res.error);
+      renderBoard();
+      return;
+    }
+    solution = res.placement;
+    document.getElementById("statStatus").textContent = "Solved";
+    document.getElementById("statTime").textContent = res.time.toFixed(2) + " ms";
+    document.getElementById("statNodes").textContent = res.nodes.toLocaleString("id-ID");
+    log(`✓ Solusi: kolom = [${res.placement.join(", ")}]  (${res.time.toFixed(2)} ms, ${res.nodes} node)`);
+    renderBoard();
+  }
+
+  /* -------------------- Presets from your screenshots -------------------- */
+  const PRESETS = {
+    // Level 1 · 4×4
+    // 0=pink 1=cyan 2=yellow 3=green
+    4: {
+      n: 4,
+      regions: [
+        [0,0,0,0],
+        [1,1,0,0],
+        [1,2,2,3],
+        [1,2,2,2],
+      ],
+      hidden: [],
+      fixed: [],
+      note: "Level 1 · 4×4 — solusi kolom [2,0,3,1]"
+    },
+
+    // Level 8 · 7×7
+    // 0=cyan 1=lime 2=pink 3=purple 4=yellow 5=teal 6=orange
+    // Gray (6,6) = hidden
+    7: {
+      n: 7,
+      regions: [
+        [0,0,0,1,1,2,2],
+        [0,0,1,1,1,3,2],
+        [0,1,1,1,1,3,3],
+        [4,5,5,1,1,3,3],
+        [5,5,5,3,3,3,3],
+        [5,5,5,3,3,3,6],
+        [5,3,3,3,3,3,3],
+      ],
+      hidden: [[6,6]],
+      fixed: [],
+      note: "Level 8 · 7×7 — hidden (6,6) · solusi [5,1,3,0,2,6,4]"
+    },
+
+    // Level 11 · 8×8 (from screenshot with some cats already placed)
+    // Colors carefully mapped; gray cells with numbers treated as player marks (not permanent hidden)
+    // 0=lime 1=pink 2=purple 3=yellow 4=cyan 5=teal 6=orange 7=olive
+    8: {
+      n: 8,
+      regions: [
+        [0,0,0,1,2,2,3,3],
+        [0,0,1,1,2,2,3,4],
+        [0,0,0,2,2,2,3,3],
+        [0,0,2,5,2,2,3,3],
+        [0,6,2,5,2,2,2,3],
+        [6,6,6,2,2,2,2,3],
+        [6,5,5,5,2,2,7,7],
+        [6,6,6,5,5,7,7,7],
+      ],
+      hidden: [],
+      fixed: [[0,3],[1,7]], // cats visible in screenshot
+      note: "Level 11 · 8×8 — 2 fixed cat dari screenshot"
+    },
+
+    // Level 19 · 9×9
+    // 0=cyan 1=pink 2=orange 3=purple 4=yellow 5=lime 6=teal 7=olive 8=magenta
+    // Hidden: (4,3) (8,2) (8,4)
+    9: {
+      n: 9,
+      regions: [
+        [0,0,0,0,0,1,1,2,2],
+        [0,3,0,0,0,1,5,2,2],
+        [3,3,3,4,0,0,5,2,2],
+        [6,3,3,4,4,4,2,2,2],
+        [6,3,3,3,3,3,2,2,2],
+        [6,7,7,7,7,2,2,2,2],
+        [7,7,7,7,7,2,2,2,2],
+        [7,7,7,2,2,2,2,2,8],
+        [7,7,7,2,2,2,2,2,8],
+      ],
+      hidden: [[4,3],[8,2],[8,4]],
+      fixed: [],
+      note: "Level 19 · 9×9 — 3 hidden · solusi [5,3,6,4,2,0,7,1,8]"
+    },
+
+    // Level 24 · 10×10 (many fixed cats from screenshot)
+    // Color mapping approximate from screenshot
+    10: {
+      n: 10,
+      regions: [
+        [0,0,3,5,5,5,1,1,1,1],
+        [0,3,3,5,5,5,5,4,1,1],
+        [6,3,3,3,3,5,5,4,4,4],
+        [3,3,5,5,5,5,5,4,4,4],
+        [3,6,2,2,2,2,5,7,4,4],
+        [3,3,3,2,2,7,7,7,6,4],
+        [3,2,2,2,2,7,7,7,7,7],
+        [2,2,2,2,8,8,8,7,7,7],
+        [0,0,2,8,8,2,8,7,7,7],
+        [0,0,6,8,8,8,8,7,7,7],
+      ],
+      hidden: [],
+      fixed: [
+        [0,6],[1,0],[2,5],[3,7],[4,1],[5,9],[6,3],[8,4],[9,2]
+      ],
+      note: "Level 24 · 10×10 — fixed cats dari screenshot (perkiraan region)"
+    }
+  };
+
+  function loadPreset(key) {
+    const p = PRESETS[key];
+    if (!p) return;
+    N = p.n;
+    sizeSelect.value = String(N);
+    createEmpty();
+    for (let r = 0; r < N; r++)
+      for (let c = 0; c < N; c++)
+        regions[r][c] = p.regions[r][c];
+    for (const [r, c] of (p.hidden || [])) hiddenCells[r][c] = true;
+    for (const [r, c] of (p.fixed || [])) fixedCats[r][c] = true;
+    solution = null;
+    activeRegion = 0;
+    renderPalette();
+    renderBoard();
+    document.getElementById("statStatus").textContent = "Preset";
+    log(`Preset dimuat: ${p.note}`);
+  }
+
+  /* -------------------- Events -------------------- */
+  document.addEventListener("mouseup", () => { isPainting = false; });
+  document.addEventListener("mouseleave", () => { isPainting = false; });
+
+  sizeSelect.addEventListener("change", () => {
+    N = parseInt(sizeSelect.value, 10);
+    createEmpty();
+    activeRegion = 0;
+    renderPalette();
+    renderBoard();
+    log(`Ukuran diubah ke ${N}×${N}`);
+  });
+
+  document.getElementById("btnClear").addEventListener("click", () => {
+    createEmpty();
+    renderBoard();
+    document.getElementById("statStatus").textContent = "Siap";
+    document.getElementById("statTime").textContent = "—";
+    document.getElementById("statNodes").textContent = "—";
+    log("Board di-reset.");
+  });
+
+  document.getElementById("btnSolve").addEventListener("click", doSolve);
+
+  document.getElementById("presetRow").addEventListener("click", e => {
+    const btn = e.target.closest("[data-preset]");
+    if (!btn) return;
+    loadPreset(btn.dataset.preset);
+  });
+
+  // Init
+  createEmpty();
+  renderPalette();
+  renderBoard();
+  log("Siap. Pilih preset atau cat region secara manual, lalu Solve.");
+  </script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Catsudoku Solver</title>
+  <title>Catsudoku Solver — Dynamic + Image</title>
   <style>
     :root {
       --bg: #0f1419;
@@ -27,17 +27,17 @@
       min-height: 100vh;
       line-height: 1.5;
     }
-    .app { max-width: 1100px; margin: 0 auto; padding: 20px 14px 50px; }
+    .app { max-width: 1180px; margin: 0 auto; padding: 20px 14px 50px; }
     header { text-align: center; margin-bottom: 22px; }
     header h1 { font-size: 1.7rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 4px; }
     header p { color: var(--muted); font-size: 0.92rem; }
     .layout {
       display: grid;
-      grid-template-columns: 1fr 320px;
+      grid-template-columns: 1fr 340px;
       gap: 20px;
       align-items: start;
     }
-    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
     .panel {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -53,7 +53,7 @@
     }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: flex-end; }
     label.ctrl { display: flex; flex-direction: column; gap: 3px; font-size: 0.78rem; color: var(--muted); }
-    select, button {
+    select, button, input[type="file"] {
       font: inherit; border-radius: 8px; border: 1px solid var(--border);
       background: var(--surface2); color: var(--text); padding: 7px 11px; cursor: pointer;
       transition: background 0.15s, border-color 0.15s;
@@ -89,20 +89,6 @@
       font-weight: 700; z-index: 1;
     }
 
-    /* Region colors — matched to Catsudoku pastel palette */
-    .r0  { background: #75bed1; }  /* cyan / sky */
-    .r1  { background: #ed91a6; }  /* pink / rose */
-    .r2  { background: #f1a273; }  /* orange / peach */
-    .r3  { background: #b094de; }  /* purple / lavender */
-    .r4  { background: #f6c978; }  /* yellow / gold */
-    .r5  { background: #abce8a; }  /* lime green */
-    .r6  { background: #6dc7bd; }  /* teal / mint */
-    .r7  { background: #acb878; }  /* olive / sage */
-    .r8  { background: #e66692; }  /* magenta */
-    .r9  { background: #8bb8e8; }  /* light blue */
-    .r10 { background: #c9a0dc; }  /* soft violet */
-    .r11 { background: #90c8a0; }  /* sage */
-
     .side-stack { display: flex; flex-direction: column; gap: 14px; }
     .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .stat { background: var(--surface2); border-radius: 8px; padding: 9px 11px; }
@@ -111,15 +97,20 @@
     .log {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem;
       background: #0a0e14; border: 1px solid var(--border); border-radius: 8px;
-      padding: 9px 11px; max-height: 160px; overflow-y: auto; color: var(--muted); white-space: pre-wrap;
+      padding: 9px 11px; max-height: 180px; overflow-y: auto; color: var(--muted); white-space: pre-wrap;
     }
     .hint { font-size: 0.8rem; color: var(--muted); margin-top: 10px; line-height: 1.45; }
     .hint strong { color: var(--text); }
-    .region-palette { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .region-palette { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+    .swatch-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; }
     .swatch {
-      width: 28px; height: 28px; border-radius: 6px; border: 2px solid transparent; cursor: pointer;
+      width: 32px; height: 32px; border-radius: 6px; border: 2px solid transparent; cursor: pointer;
+      position: relative;
     }
     .swatch.active { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+    .swatch input[type="color"] {
+      position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; padding: 0; border: none;
+    }
     .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
     .preset-row button { font-size: 0.78rem; padding: 5px 9px; }
     footer { margin-top: 28px; text-align: center; font-size: 0.78rem; color: var(--muted); }
@@ -127,13 +118,37 @@
       display: inline-block; font-size: 0.7rem; padding: 2px 7px; border-radius: 99px;
       background: var(--surface2); color: var(--muted); margin-left: 6px;
     }
+
+    /* Image input area */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      text-align: center;
+      background: #0a0e14;
+      transition: border-color 0.2s, background 0.2s;
+      margin-bottom: 12px;
+      cursor: pointer;
+    }
+    .drop-zone.dragover {
+      border-color: var(--accent);
+      background: rgba(124,156,255,0.08);
+    }
+    .drop-zone p { color: var(--muted); font-size: 0.85rem; margin: 6px 0; }
+    .img-preview {
+      max-width: 100%; max-height: 160px; border-radius: 8px; margin-top: 8px; display: none;
+    }
+    .img-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; }
+    .img-btns button { font-size: 0.78rem; padding: 5px 10px; }
+    #videoPreview { max-width: 100%; max-height: 180px; border-radius: 8px; display: none; background: #000; }
+    .hidden-input { display: none; }
   </style>
 </head>
 <body>
   <div class="app">
     <header>
       <h1>🐱 Catsudoku Solver</h1>
-      <p>Manual region painting · fixed cat · hidden box · exact rules</p>
+      <p>Dynamic colors · Image detect · Fixed cat · Hidden box · Exact rules</p>
     </header>
 
     <div class="layout">
@@ -182,17 +197,41 @@
           </div>
           <p class="hint">
             <strong>Cara pakai:</strong> Pilih warna di palette → mode <strong>Cat Region</strong> / <strong>Flood Fill</strong> → cat semua sel.
-            Pastikan jumlah region = N. Mode <strong>Tandai Hidden</strong> untuk kotak abu-abu (tidak boleh cat).
+            Pastikan jumlah region = N. Mode <strong>Tandai Hidden</strong> untuk kotak abu-abu.
             Mode <strong>Tandai Cat</strong> untuk kucing yang sudah ada di soal.
+            Atau unggah screenshot di panel kanan untuk deteksi otomatis.
           </p>
         </div>
       </div>
 
       <div class="side-stack">
+        <!-- Image Input -->
         <div class="panel">
-          <h2>Region Aktif</h2>
+          <h2>Deteksi dari Gambar</h2>
+          <div class="drop-zone" id="dropZone">
+            <p>📁 Drag & drop screenshot di sini</p>
+            <p>atau klik untuk pilih file · Ctrl+V paste · Kamera</p>
+            <img id="imgPreview" class="img-preview" alt="preview" />
+            <video id="videoPreview" playsinline muted></video>
+            <div class="img-btns">
+              <button type="button" id="btnFile">Pilih File</button>
+              <button type="button" id="btnCamera">Kamera</button>
+              <button type="button" id="btnCapture" style="display:none">Ambil Foto</button>
+              <button type="button" id="btnDetect" class="primary" disabled>Deteksi Board</button>
+            </div>
+            <input type="file" id="fileInput" class="hidden-input" accept="image/*" />
+          </div>
+          <p class="hint" style="margin-top:0">
+            Deteksi memakai sample ring + k-means (k = N). Setelah deteksi, cek & koreksi warna/cat/hidden jika perlu lalu Solve.
+          </p>
+        </div>
+
+        <div class="panel">
+          <h2>Region Aktif & Warna</h2>
           <div class="region-palette" id="palette"></div>
-          <p class="hint" style="margin-top:8px">Klik swatch untuk pilih warna region. Urutan warna mengikuti palette game.</p>
+          <p class="hint" style="margin-top:8px">
+            Klik swatch untuk pilih region. Klik lingkaran warna (atau double-click) untuk ubah hex-nya.
+          </p>
         </div>
 
         <div class="panel">
@@ -203,7 +242,7 @@
             <div class="stat"><div class="label">Region</div><div class="value" id="statRegions">0</div></div>
             <div class="stat"><div class="label">Status</div><div class="value" id="statStatus">Siap</div></div>
           </div>
-          <div class="log" id="log">Siap. Cat region secara manual, lalu Solve.</div>
+          <div class="log" id="log">Siap. Cat region manual atau unggah gambar, lalu Solve.</div>
         </div>
       </div>
     </div>
@@ -215,16 +254,17 @@
 
   <script>
   /* ================================================================
-     Catsudoku Solver — Manual only
-     Rules:
-       1. Exactly one cat per row
-       2. Exactly one cat per column
-       3. Exactly one cat per color region
-       4. Cats never touch (8 directions)
-       5. Hidden cells cannot hold a cat
+     Catsudoku Solver — Dynamic Colors + Image Detection
      ================================================================ */
 
-  const REGION_COLORS = 12;
+  // Default palette (matches original game-ish pastels)
+  const DEFAULT_COLORS = [
+    "#75bed1", "#ed91a6", "#f1a273", "#b094de",
+    "#f6c978", "#abce8a", "#6dc7bd", "#acb878",
+    "#e66692", "#8bb8e8", "#c9a0dc", "#90c8a0"
+  ];
+
+  let regionColors = [...DEFAULT_COLORS]; // dynamic
   let N = 4;
   let regions = [];
   let fixedCats = [];
@@ -233,6 +273,8 @@
   let activeRegion = 0;
   let isPainting = false;
   let nodesExplored = 0;
+  let currentImage = null; // HTMLImageElement or ImageBitmap
+  let cameraStream = null;
 
   const boardEl = document.getElementById("board");
   const sizeSelect = document.getElementById("sizeSelect");
@@ -240,10 +282,16 @@
   const paletteEl = document.getElementById("palette");
   const logEl = document.getElementById("log");
   const nBadge = document.getElementById("nBadge");
+  const dropZone = document.getElementById("dropZone");
+  const fileInput = document.getElementById("fileInput");
+  const imgPreview = document.getElementById("imgPreview");
+  const videoPreview = document.getElementById("videoPreview");
+  const btnDetect = document.getElementById("btnDetect");
+  const btnCapture = document.getElementById("btnCapture");
 
   function log(msg) {
     const t = new Date().toLocaleTimeString("id-ID", { hour12: false });
-    logEl.textContent = `[${t}] ${msg}\n` + logEl.textContent.slice(0, 1600);
+    logEl.textContent = `[${t}] ${msg}\n` + logEl.textContent.slice(0, 1800);
   }
 
   function createEmpty() {
@@ -265,6 +313,11 @@
     document.getElementById("statRegions").textContent = countRegions();
   }
 
+  function getRegionColor(rid) {
+    if (rid < 0) return "transparent";
+    return regionColors[rid % regionColors.length] || "#888";
+  }
+
   function renderBoard() {
     const cellSize = N >= 10 ? 40 : N >= 8 ? 44 : 48;
     boardEl.style.gridTemplateColumns = `repeat(${N}, ${cellSize}px)`;
@@ -277,7 +330,9 @@
         cell.style.height = cellSize + "px";
         cell.dataset.r = r; cell.dataset.c = c;
         const rid = regions[r][c];
-        if (rid >= 0) cell.classList.add(`r${rid % REGION_COLORS}`);
+        if (rid >= 0 && !hiddenCells[r][c]) {
+          cell.style.background = getRegionColor(rid);
+        }
         if (fixedCats[r][c]) cell.classList.add("fixed-cat");
         else if (solution && solution[r] === c) cell.classList.add("solved-cat");
         if (hiddenCells[r][c]) cell.classList.add("hidden-mark");
@@ -333,16 +388,43 @@
   function renderPalette() {
     paletteEl.innerHTML = "";
     const count = Math.max(N, 4);
+    // ensure enough colors
+    while (regionColors.length < count) {
+      regionColors.push(DEFAULT_COLORS[regionColors.length % DEFAULT_COLORS.length]);
+    }
     for (let i = 0; i < count; i++) {
+      const wrap = document.createElement("div");
+      wrap.className = "swatch-wrap";
       const sw = document.createElement("div");
-      sw.className = `swatch r${i % REGION_COLORS}` + (i === activeRegion ? " active" : "");
-      sw.title = `Region ${i}`;
-      sw.addEventListener("click", () => { activeRegion = i; renderPalette(); });
-      paletteEl.appendChild(sw);
+      sw.className = "swatch" + (i === activeRegion ? " active" : "");
+      sw.style.background = regionColors[i];
+      sw.title = `Region ${i} — klik pilih, double-klik ubah warna`;
+      const colorInput = document.createElement("input");
+      colorInput.type = "color";
+      colorInput.value = regionColors[i];
+      colorInput.addEventListener("input", (e) => {
+        regionColors[i] = e.target.value;
+        sw.style.background = regionColors[i];
+        renderBoard();
+      });
+      sw.appendChild(colorInput);
+      sw.addEventListener("click", (e) => {
+        if (e.target === colorInput) return;
+        activeRegion = i;
+        renderPalette();
+      });
+      sw.addEventListener("dblclick", () => colorInput.click());
+      wrap.appendChild(sw);
+      const label = document.createElement("span");
+      label.style.fontSize = "0.65rem";
+      label.style.color = "var(--muted)";
+      label.textContent = i;
+      wrap.appendChild(label);
+      paletteEl.appendChild(wrap);
     }
   }
 
-  /* -------------------- Solver -------------------- */
+  /* -------------------- Solver (same as before) -------------------- */
   function solveCatsudoku(regionGrid, fixed, hidden) {
     const n = regionGrid.length;
     nodesExplored = 0;
@@ -443,104 +525,54 @@
     renderBoard();
   }
 
-  /* -------------------- Presets from your screenshots -------------------- */
+  /* -------------------- Presets -------------------- */
   const PRESETS = {
-    // Level 1 · 4×4
-    // 0=pink 1=cyan 2=yellow 3=green
     4: {
       n: 4,
-      regions: [
-        [0,0,0,0],
-        [1,1,0,0],
-        [1,2,2,3],
-        [1,2,2,2],
-      ],
-      hidden: [],
-      fixed: [],
+      regions: [[0,0,0,0],[1,1,0,0],[1,2,2,3],[1,2,2,2]],
+      hidden: [], fixed: [],
       note: "Level 1 · 4×4 — solusi kolom [2,0,3,1]"
     },
-
-    // Level 8 · 7×7
-    // 0=cyan 1=lime 2=pink 3=purple 4=yellow 5=teal 6=orange
-    // Gray (6,6) = hidden
     7: {
       n: 7,
       regions: [
-        [0,0,0,1,1,2,2],
-        [0,0,1,1,1,3,2],
-        [0,1,1,1,1,3,3],
-        [4,5,5,1,1,3,3],
-        [5,5,5,3,3,3,3],
-        [5,5,5,3,3,3,6],
-        [5,3,3,3,3,3,3],
+        [0,0,0,1,1,2,2],[0,0,1,1,1,3,2],[0,1,1,1,1,3,3],
+        [4,5,5,1,1,3,3],[5,5,5,3,3,3,3],[5,5,5,3,3,3,6],[5,3,3,3,3,3,3]
       ],
-      hidden: [[6,6]],
-      fixed: [],
-      note: "Level 8 · 7×7 — hidden (6,6) · solusi [5,1,3,0,2,6,4]"
+      hidden: [[6,6]], fixed: [],
+      note: "Level 8 · 7×7 — hidden (6,6)"
     },
-
-    // Level 11 · 8×8 (from screenshot with some cats already placed)
-    // Colors carefully mapped; gray cells with numbers treated as player marks (not permanent hidden)
-    // 0=lime 1=pink 2=purple 3=yellow 4=cyan 5=teal 6=orange 7=olive
     8: {
       n: 8,
       regions: [
-        [0,0,0,1,2,2,3,3],
-        [0,0,1,1,2,2,3,4],
-        [0,0,0,2,2,2,3,3],
-        [0,0,2,5,2,2,3,3],
-        [0,6,2,5,2,2,2,3],
-        [6,6,6,2,2,2,2,3],
-        [6,5,5,5,2,2,7,7],
-        [6,6,6,5,5,7,7,7],
+        [0,0,0,1,2,2,3,3],[0,0,1,1,2,2,3,4],[0,0,0,2,2,2,3,3],
+        [0,0,2,5,2,2,3,3],[0,6,2,5,2,2,2,3],[6,6,6,2,2,2,2,3],
+        [6,5,5,5,2,2,7,7],[6,6,6,5,5,7,7,7]
       ],
-      hidden: [],
-      fixed: [[0,3],[1,7]], // cats visible in screenshot
-      note: "Level 11 · 8×8 — 2 fixed cat dari screenshot"
+      hidden: [], fixed: [[0,3],[1,7]],
+      note: "Level 11 · 8×8 — 2 fixed cat"
     },
-
-    // Level 19 · 9×9
-    // 0=cyan 1=pink 2=orange 3=purple 4=yellow 5=lime 6=teal 7=olive 8=magenta
-    // Hidden: (4,3) (8,2) (8,4)
     9: {
       n: 9,
       regions: [
-        [0,0,0,0,0,1,1,2,2],
-        [0,3,0,0,0,1,5,2,2],
-        [3,3,3,4,0,0,5,2,2],
-        [6,3,3,4,4,4,2,2,2],
-        [6,3,3,3,3,3,2,2,2],
-        [6,7,7,7,7,2,2,2,2],
-        [7,7,7,7,7,2,2,2,2],
-        [7,7,7,2,2,2,2,2,8],
-        [7,7,7,2,2,2,2,2,8],
+        [0,0,0,0,0,1,1,2,2],[0,3,0,0,0,1,5,2,2],[3,3,3,4,0,0,5,2,2],
+        [6,3,3,4,4,4,2,2,2],[6,3,3,3,3,3,2,2,2],[6,7,7,7,7,2,2,2,2],
+        [7,7,7,7,7,2,2,2,2],[7,7,7,2,2,2,2,2,8],[7,7,7,2,2,2,2,2,8]
       ],
-      hidden: [[4,3],[8,2],[8,4]],
-      fixed: [],
-      note: "Level 19 · 9×9 — 3 hidden · solusi [5,3,6,4,2,0,7,1,8]"
+      hidden: [[4,3],[8,2],[8,4]], fixed: [],
+      note: "Level 19 · 9×9 — 3 hidden"
     },
-
-    // Level 24 · 10×10 (many fixed cats from screenshot)
-    // Color mapping approximate from screenshot
     10: {
       n: 10,
       regions: [
-        [0,0,3,5,5,5,1,1,1,1],
-        [0,3,3,5,5,5,5,4,1,1],
-        [6,3,3,3,3,5,5,4,4,4],
-        [3,3,5,5,5,5,5,4,4,4],
-        [3,6,2,2,2,2,5,7,4,4],
-        [3,3,3,2,2,7,7,7,6,4],
-        [3,2,2,2,2,7,7,7,7,7],
-        [2,2,2,2,8,8,8,7,7,7],
-        [0,0,2,8,8,2,8,7,7,7],
-        [0,0,6,8,8,8,8,7,7,7],
+        [0,0,3,5,5,5,1,1,1,1],[0,3,3,5,5,5,5,4,1,1],[6,3,3,3,3,5,5,4,4,4],
+        [3,3,5,5,5,5,5,4,4,4],[3,6,2,2,2,2,5,7,4,4],[3,3,3,2,2,7,7,7,6,4],
+        [3,2,2,2,2,7,7,7,7,7],[2,2,2,2,8,8,8,7,7,7],[0,0,2,8,8,2,8,7,7,7],
+        [0,0,6,8,8,8,8,7,7,7]
       ],
       hidden: [],
-      fixed: [
-        [0,6],[1,0],[2,5],[3,7],[4,1],[5,9],[6,3],[8,4],[9,2]
-      ],
-      note: "Level 24 · 10×10 — fixed cats dari screenshot (perkiraan region)"
+      fixed: [[0,6],[1,0],[2,5],[3,7],[4,1],[5,9],[6,3],[8,4],[9,2]],
+      note: "Level 24 · 10×10 — fixed cats"
     }
   };
 
@@ -557,11 +589,507 @@
     for (const [r, c] of (p.fixed || [])) fixedCats[r][c] = true;
     solution = null;
     activeRegion = 0;
+    // reset colors to default for presets
+    regionColors = [...DEFAULT_COLORS];
     renderPalette();
     renderBoard();
     document.getElementById("statStatus").textContent = "Preset";
     log(`Preset dimuat: ${p.note}`);
   }
+
+  /* ================================================================
+     IMAGE DETECTION PIPELINE
+     ================================================================ */
+
+  function loadImageFromFile(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = reject;
+      img.src = url;
+    });
+  }
+
+  function setPreview(img) {
+    currentImage = img;
+    imgPreview.src = img.src || img.toDataURL?.() || "";
+    imgPreview.style.display = "block";
+    videoPreview.style.display = "none";
+    btnDetect.disabled = false;
+    btnCapture.style.display = "none";
+    stopCamera();
+  }
+
+  async function handleFile(file) {
+    if (!file || !file.type.startsWith("image/")) {
+      log("File bukan gambar.");
+      return;
+    }
+    try {
+      const img = await loadImageFromFile(file);
+      setPreview(img);
+      log(`Gambar dimuat: ${file.name || "clipboard"} (${img.naturalWidth}×${img.naturalHeight})`);
+    } catch (e) {
+      log("Gagal memuat gambar: " + e.message);
+    }
+  }
+
+  // Drag & drop
+  dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("dragover"); });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+  dropZone.addEventListener("drop", e => {
+    e.preventDefault();
+    dropZone.classList.remove("dragover");
+    const f = e.dataTransfer.files[0];
+    if (f) handleFile(f);
+  });
+  dropZone.addEventListener("click", e => {
+    if (e.target.closest("button") || e.target.closest("input")) return;
+    fileInput.click();
+  });
+  document.getElementById("btnFile").addEventListener("click", e => { e.stopPropagation(); fileInput.click(); });
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files[0]) handleFile(fileInput.files[0]);
+  });
+
+  // Clipboard paste
+  document.addEventListener("paste", e => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type.startsWith("image/")) {
+        e.preventDefault();
+        handleFile(item.getAsFile());
+        return;
+      }
+    }
+  });
+
+  // Camera
+  document.getElementById("btnCamera").addEventListener("click", async e => {
+    e.stopPropagation();
+    try {
+      stopCamera();
+      cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 1280 } },
+        audio: false
+      });
+      videoPreview.srcObject = cameraStream;
+      videoPreview.style.display = "block";
+      imgPreview.style.display = "none";
+      btnCapture.style.display = "inline-block";
+      btnDetect.disabled = true;
+      log("Kamera aktif. Arahkan ke papan lalu tekan Ambil Foto.");
+    } catch (err) {
+      log("Kamera gagal: " + err.message);
+    }
+  });
+
+  function stopCamera() {
+    if (cameraStream) {
+      cameraStream.getTracks().forEach(t => t.stop());
+      cameraStream = null;
+    }
+    videoPreview.srcObject = null;
+  }
+
+  btnCapture.addEventListener("click", e => {
+    e.stopPropagation();
+    if (!cameraStream) return;
+    const video = videoPreview;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(video, 0, 0);
+    const img = new Image();
+    img.onload = () => setPreview(img);
+    img.src = canvas.toDataURL("image/png");
+    log("Foto diambil dari kamera.");
+  });
+
+  /* ---------- Core detection helpers ---------- */
+
+  function rgbDist(a, b) {
+    const dr = a[0]-b[0], dg = a[1]-b[1], db = a[2]-b[2];
+    return dr*dr + dg*dg + db*db;
+  }
+
+  function medianChannel(arr) {
+    if (!arr.length) return 0;
+    const s = arr.slice().sort((a,b)=>a-b);
+    return s[Math.floor(s.length/2)];
+  }
+
+  // Simple farthest-first + Lloyd k-means for RGB points
+  function kmeansRGB(points, k, maxIter = 40) {
+    if (points.length === 0) return { centroids: [], labels: [] };
+    k = Math.min(k, points.length);
+
+    // farthest-first seeding
+    const centroids = [];
+    centroids.push(points[0].slice());
+    const minDist = new Float64Array(points.length).fill(Infinity);
+    for (let c = 1; c < k; c++) {
+      let best = 0, bestD = -1;
+      for (let i = 0; i < points.length; i++) {
+        const d = rgbDist(points[i], centroids[c-1]);
+        if (d < minDist[i]) minDist[i] = d;
+        if (minDist[i] > bestD) { bestD = minDist[i]; best = i; }
+      }
+      centroids.push(points[best].slice());
+    }
+
+    const labels = new Int32Array(points.length);
+    for (let iter = 0; iter < maxIter; iter++) {
+      // assign
+      let changed = false;
+      for (let i = 0; i < points.length; i++) {
+        let best = 0, bestD = Infinity;
+        for (let c = 0; c < k; c++) {
+          const d = rgbDist(points[i], centroids[c]);
+          if (d < bestD) { bestD = d; best = c; }
+        }
+        if (labels[i] !== best) { labels[i] = best; changed = true; }
+      }
+      if (!changed && iter > 2) break;
+
+      // update
+      const sum = Array.from({length:k}, () => [0,0,0]);
+      const cnt = new Int32Array(k);
+      for (let i = 0; i < points.length; i++) {
+        const c = labels[i];
+        sum[c][0] += points[i][0];
+        sum[c][1] += points[i][1];
+        sum[c][2] += points[i][2];
+        cnt[c]++;
+      }
+      for (let c = 0; c < k; c++) {
+        if (cnt[c] > 0) {
+          centroids[c] = [sum[c][0]/cnt[c], sum[c][1]/cnt[c], sum[c][2]/cnt[c]];
+        }
+      }
+    }
+    return { centroids, labels };
+  }
+
+  function isGrayish(rgb, thresh = 28) {
+    const [r,g,b] = rgb;
+    const avg = (r+g+b)/3;
+    return Math.abs(r-avg) < thresh && Math.abs(g-avg) < thresh && Math.abs(b-avg) < thresh && avg > 40 && avg < 200;
+  }
+
+  function sampleRing(ctx, cx, cy, cellW, cellH) {
+    const rs = [0.28, 0.36, 0.43];
+    const angles = 16;
+    const samplesR = [], samplesG = [], samplesB = [];
+    for (const frac of rs) {
+      const rad = frac * Math.min(cellW, cellH) / 2;
+      for (let a = 0; a < angles; a++) {
+        const theta = (a / angles) * Math.PI * 2;
+        const x = Math.round(cx + rad * Math.cos(theta));
+        const y = Math.round(cy + rad * Math.sin(theta));
+        const d = ctx.getImageData(x, y, 1, 1).data;
+        samplesR.push(d[0]); samplesG.push(d[1]); samplesB.push(d[2]);
+      }
+    }
+    return [medianChannel(samplesR), medianChannel(samplesG), medianChannel(samplesB)];
+  }
+
+  // Find approximate square board by non-background density
+  function findBoardBox(ctx, w, h) {
+    const data = ctx.getImageData(0, 0, w, h).data;
+    // estimate background from borders
+    const border = [];
+    const strip = Math.max(2, Math.floor(Math.min(w,h)*0.04));
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (x < strip || x >= w-strip || y < strip || y >= h-strip) {
+          const i = (y*w + x)*4;
+          border.push([data[i], data[i+1], data[i+2]]);
+        }
+      }
+    }
+    // median bg
+    const bg = [
+      medianChannel(border.map(p=>p[0])),
+      medianChannel(border.map(p=>p[1])),
+      medianChannel(border.map(p=>p[2]))
+    ];
+
+    const rowDens = new Float64Array(h);
+    const colDens = new Float64Array(w);
+    const threshold = 45*45; // squared distance
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y*w + x)*4;
+        const d = rgbDist([data[i],data[i+1],data[i+2]], bg);
+        if (d > threshold) {
+          rowDens[y]++;
+          colDens[x]++;
+        }
+      }
+    }
+    // normalize
+    for (let y=0;y<h;y++) rowDens[y] /= w;
+    for (let x=0;x<w;x++) colDens[x] /= h;
+
+    function findRun(dens, len, minFrac=0.12) {
+      let best = null, bestScore = 0;
+      let i = 0;
+      while (i < len) {
+        while (i < len && dens[i] < 0.08) i++;
+        if (i >= len) break;
+        let j = i;
+        while (j < len && dens[j] > 0.05) j++;
+        const span = j - i;
+        if (span > len * minFrac) {
+          const avg = dens.slice(i,j).reduce((a,b)=>a+b,0) / span;
+          const score = avg * span;
+          if (score > bestScore) {
+            bestScore = score;
+            best = [i, j-1];
+          }
+        }
+        i = j;
+      }
+      return best;
+    }
+
+    const rowRun = findRun(rowDens, h);
+    const colRun = findRun(colDens, w);
+    if (!rowRun || !colRun) {
+      // fallback: whole image
+      return { x: 0, y: 0, w, h };
+    }
+    let [y0, y1] = rowRun;
+    let [x0, x1] = colRun;
+    let bw = x1 - x0 + 1;
+    let bh = y1 - y0 + 1;
+    // force more square
+    const side = Math.min(bw, bh);
+    // center the square
+    x0 = x0 + Math.floor((bw - side)/2);
+    y0 = y0 + Math.floor((bh - side)/2);
+    return { x: x0, y: y0, w: side, h: side };
+  }
+
+  // Score possible N by looking for regular grid lines
+  function detectGridN(ctx, box) {
+    const steps = 400;
+    const scores = {};
+    for (const axis of ["h", "v"]) {
+      const profile = new Float64Array(steps);
+      for (let s = 0; s < steps; s++) {
+        let sum = 0, cnt = 0;
+        for (let p = 0; p < 48; p++) {
+          const t = p / 47;
+          let x, y, x2, y2;
+          if (axis === "h") {
+            x = box.x + (s / (steps-1)) * box.w;
+            y = box.y + t * box.h;
+            x2 = box.x + ((s+1) / (steps-1)) * box.w;
+            y2 = y;
+          } else {
+            y = box.y + (s / (steps-1)) * box.h;
+            x = box.x + t * box.w;
+            y2 = box.y + ((s+1) / (steps-1)) * box.h;
+            x2 = x;
+          }
+          const d1 = ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data;
+          const d2 = ctx.getImageData(Math.round(x2), Math.round(y2), 1, 1).data;
+          sum += Math.sqrt(rgbDist([d1[0],d1[1],d1[2]], [d2[0],d2[1],d2[2]]));
+          cnt++;
+        }
+        profile[s] = sum / cnt;
+      }
+      // test N = 4..12
+      for (let n = 4; n <= 12; n++) {
+        let score = 0;
+        for (let i = 1; i < n; i++) {
+          const pos = (i / n) * (steps - 1);
+          const idx = Math.round(pos);
+          // look for peak nearby
+          let peak = 0;
+          for (let d = -4; d <= 4; d++) {
+            const j = idx + d;
+            if (j >= 0 && j < steps) peak = Math.max(peak, profile[j]);
+          }
+          score += peak;
+        }
+        scores[n] = (scores[n] || 0) + score;
+      }
+    }
+    let bestN = 4, bestS = -1;
+    for (let n = 4; n <= 12; n++) {
+      if (scores[n] > bestS) { bestS = scores[n]; bestN = n; }
+    }
+    return bestN;
+  }
+
+  async function detectBoardFromImage(img) {
+    log("Memproses gambar...");
+    const maxSide = 900;
+    let scale = 1;
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    if (Math.max(iw, ih) > maxSide) scale = maxSide / Math.max(iw, ih);
+    const w = Math.round(iw * scale);
+    const h = Math.round(ih * scale);
+
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+
+    // 1. Find board box
+    const box = findBoardBox(ctx, w, h);
+    log(`Board box perkiraan: ${box.w}×${box.h} @ (${box.x},${box.y})`);
+
+    // 2. Detect N
+    let detectedN = detectGridN(ctx, box);
+    // also allow user size as override if already set and close
+    const userN = parseInt(sizeSelect.value, 10);
+    if (Math.abs(userN - detectedN) <= 1 && userN >= 4) {
+      // prefer user if very close
+    }
+    log(`Grid terdeteksi ≈ ${detectedN}×${detectedN}`);
+
+    N = detectedN;
+    sizeSelect.value = String(N);
+    createEmpty();
+
+    const cellW = box.w / N;
+    const cellH = box.h / N;
+
+    // 3. Sample each cell (ring)
+    const cellColors = [];
+    const grayFlags = [];
+    for (let r = 0; r < N; r++) {
+      cellColors[r] = [];
+      grayFlags[r] = [];
+      for (let c = 0; c < N; c++) {
+        const cx = box.x + (c + 0.5) * cellW;
+        const cy = box.y + (r + 0.5) * cellH;
+        const rgb = sampleRing(ctx, cx, cy, cellW, cellH);
+        cellColors[r][c] = rgb;
+        grayFlags[r][c] = isGrayish(rgb);
+      }
+    }
+
+    // 4. Collect non-gray colors for clustering
+    const points = [];
+    const pointPos = [];
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        if (!grayFlags[r][c]) {
+          points.push(cellColors[r][c]);
+          pointPos.push([r, c]);
+        }
+      }
+    }
+
+    if (points.length < N) {
+      log("Terlalu banyak sel abu-abu / gagal sample. Coba crop manual atau cat manual.");
+      renderPalette();
+      renderBoard();
+      return;
+    }
+
+    // k-means with k = N
+    const { centroids, labels } = kmeansRGB(points, N);
+
+    // map back
+    for (let i = 0; i < pointPos.length; i++) {
+      const [r, c] = pointPos[i];
+      regions[r][c] = labels[i];
+    }
+    // gray cells → mark hidden, assign nearest region color for completeness
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        if (grayFlags[r][c]) {
+          hiddenCells[r][c] = true;
+          // assign closest centroid so region count still works if needed
+          let best = 0, bestD = Infinity;
+          for (let k = 0; k < centroids.length; k++) {
+            const d = rgbDist(cellColors[r][c], centroids[k]);
+            if (d < bestD) { bestD = d; best = k; }
+          }
+          regions[r][c] = best;
+        }
+      }
+    }
+
+    // renumber regions by reading order (top-left first)
+    const remap = new Map();
+    let nextId = 0;
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const old = regions[r][c];
+        if (!remap.has(old)) remap.set(old, nextId++);
+        regions[r][c] = remap.get(old);
+      }
+    }
+
+    // update palette colors from centroids (in new order)
+    const invRemap = new Array(N);
+    for (const [old, neu] of remap) invRemap[neu] = old;
+    regionColors = [];
+    for (let i = 0; i < N; i++) {
+      const cent = centroids[invRemap[i]] || centroids[0];
+      const hex = "#" + [cent[0],cent[1],cent[2]].map(v => {
+        const x = Math.max(0, Math.min(255, Math.round(v)));
+        return x.toString(16).padStart(2, "0");
+      }).join("");
+      regionColors.push(hex);
+    }
+    // pad to 12
+    while (regionColors.length < 12) regionColors.push(DEFAULT_COLORS[regionColors.length % DEFAULT_COLORS.length]);
+
+    // simple fixed-cat heuristic: center significantly darker / higher contrast than ring
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        if (hiddenCells[r][c]) continue;
+        const cx = Math.round(box.x + (c + 0.5) * cellW);
+        const cy = Math.round(box.y + (r + 0.5) * cellH);
+        const center = ctx.getImageData(cx, cy, 1, 1).data;
+        const ring = cellColors[r][c];
+        const lumC = (center[0]+center[1]+center[2])/3;
+        const lumR = (ring[0]+ring[1]+ring[2])/3;
+        // cat icons are usually darker / more saturated in center
+        if (lumR - lumC > 35 && lumC < 140) {
+          fixedCats[r][c] = true;
+        }
+      }
+    }
+
+    activeRegion = 0;
+    solution = null;
+    renderPalette();
+    renderBoard();
+    document.getElementById("statStatus").textContent = "Detected";
+    const nReg = countRegions();
+    log(`✓ Deteksi selesai: ${N}×${N}, ${nReg} region, ${[...hiddenCells.flat()].filter(Boolean).length} hidden, ${[...fixedCats.flat()].filter(Boolean).length} fixed cat (perkiraan).`);
+    if (nReg !== N) {
+      log(`⚠ Jumlah region = ${nReg} (harusnya ${N}). Koreksi manual dengan mode Cat Region / Flood Fill.`);
+    } else {
+      log("Region count pas. Cek warna & fixed/hidden, lalu tekan Solve.");
+    }
+  }
+
+  btnDetect.addEventListener("click", async e => {
+    e.stopPropagation();
+    if (!currentImage) { log("Belum ada gambar."); return; }
+    btnDetect.disabled = true;
+    try {
+      await detectBoardFromImage(currentImage);
+    } catch (err) {
+      log("Error deteksi: " + err.message);
+      console.error(err);
+    }
+    btnDetect.disabled = false;
+  });
 
   /* -------------------- Events -------------------- */
   document.addEventListener("mouseup", () => { isPainting = false; });
@@ -597,7 +1125,7 @@
   createEmpty();
   renderPalette();
   renderBoard();
-  log("Siap. Pilih preset atau cat region secara manual, lalu Solve.");
+  log("Siap. Pilih preset, cat manual, atau unggah/paste/kamera screenshot lalu Deteksi Board.");
   </script>
 </body>
 </html>

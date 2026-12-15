@@ -104,12 +104,26 @@
     .region-palette { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
     .swatch-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; }
     .swatch {
-      width: 32px; height: 32px; border-radius: 6px; border: 2px solid transparent; cursor: pointer;
-      position: relative;
+      width: 34px; height: 34px; border-radius: 7px; border: 2px solid transparent; cursor: pointer;
+      position: relative; transition: transform 0.12s, box-shadow 0.12s;
     }
-    .swatch.active { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
-    .swatch input[type="color"] {
-      position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; padding: 0; border: none;
+    .swatch:hover { transform: scale(1.06); }
+    .swatch.active {
+      border-color: #fff;
+      box-shadow: 0 0 0 2px var(--accent), 0 0 10px rgba(124,156,255,0.45);
+    }
+    .color-edit-row {
+      display: flex; align-items: center; gap: 10px; margin-top: 12px;
+      padding: 10px 12px; background: var(--surface2); border-radius: 8px;
+    }
+    .color-edit-row label { font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
+    .color-edit-row input[type="color"] {
+      width: 42px; height: 32px; padding: 0; border: 1px solid var(--border);
+      border-radius: 6px; cursor: pointer; background: transparent;
+    }
+    .color-edit-row .active-label {
+      font-size: 0.82rem; font-weight: 600; color: var(--text);
+      min-width: 70px;
     }
     .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
     .preset-row button { font-size: 0.78rem; padding: 5px 9px; }
@@ -196,7 +210,7 @@
             <div class="board" id="board"></div>
           </div>
           <p class="hint">
-            <strong>Cara pakai:</strong> Pilih warna di palette → mode <strong>Cat Region</strong> / <strong>Flood Fill</strong> → cat semua sel.
+            <strong>Cara pakai:</strong> Pilih warna di palette (klik swatch) → mode <strong>Cat Region</strong> / <strong>Flood Fill</strong> → cat semua sel.
             Pastikan jumlah region = N. Mode <strong>Tandai Hidden</strong> untuk kotak abu-abu.
             Mode <strong>Tandai Cat</strong> untuk kucing yang sudah ada di soal.
             Atau unggah screenshot di panel kanan untuk deteksi otomatis.
@@ -229,8 +243,17 @@
         <div class="panel">
           <h2>Region Aktif & Warna</h2>
           <div class="region-palette" id="palette"></div>
+
+          <!-- Color editor yang terpisah dari selection -->
+          <div class="color-edit-row">
+            <label>Warna region</label>
+            <span class="active-label" id="activeRegionLabel">#0</span>
+            <input type="color" id="activeColorPicker" title="Ubah warna region yang sedang dipilih" />
+          </div>
+
           <p class="hint" style="margin-top:8px">
-            Klik swatch untuk pilih region. Klik lingkaran warna (atau double-click) untuk ubah hex-nya.
+            <strong>Klik swatch</strong> = pilih region (untuk mengecat).<br>
+            <strong>Color picker di bawah</strong> = ubah warna region yang aktif. Tidak akan mengganggu saat mengecat.
           </p>
         </div>
 
@@ -257,14 +280,13 @@
      Catsudoku Solver — Dynamic Colors + Image Detection
      ================================================================ */
 
-  // Default palette (matches original game-ish pastels)
   const DEFAULT_COLORS = [
     "#75bed1", "#ed91a6", "#f1a273", "#b094de",
     "#f6c978", "#abce8a", "#6dc7bd", "#acb878",
     "#e66692", "#8bb8e8", "#c9a0dc", "#90c8a0"
   ];
 
-  let regionColors = [...DEFAULT_COLORS]; // dynamic
+  let regionColors = [...DEFAULT_COLORS];
   let N = 4;
   let regions = [];
   let fixedCats = [];
@@ -273,7 +295,7 @@
   let activeRegion = 0;
   let isPainting = false;
   let nodesExplored = 0;
-  let currentImage = null; // HTMLImageElement or ImageBitmap
+  let currentImage = null;
   let cameraStream = null;
 
   const boardEl = document.getElementById("board");
@@ -288,6 +310,8 @@
   const videoPreview = document.getElementById("videoPreview");
   const btnDetect = document.getElementById("btnDetect");
   const btnCapture = document.getElementById("btnCapture");
+  const activeColorPicker = document.getElementById("activeColorPicker");
+  const activeRegionLabel = document.getElementById("activeRegionLabel");
 
   function log(msg) {
     const t = new Date().toLocaleTimeString("id-ID", { hour12: false });
@@ -338,6 +362,15 @@
         if (hiddenCells[r][c]) cell.classList.add("hidden-mark");
         cell.addEventListener("mousedown", e => { e.preventDefault(); isPainting = true; applyPaint(r, c); });
         cell.addEventListener("mouseenter", () => { if (isPainting) applyPaint(r, c); });
+        cell.addEventListener("touchstart", e => { e.preventDefault(); isPainting = true; applyPaint(r, c); }, {passive:false});
+        cell.addEventListener("touchmove", e => {
+          e.preventDefault();
+          const touch = e.touches[0];
+          const el = document.elementFromPoint(touch.clientX, touch.clientY);
+          if (el && el.classList.contains("cell")) {
+            applyPaint(parseInt(el.dataset.r), parseInt(el.dataset.c));
+          }
+        }, {passive:false});
         boardEl.appendChild(cell);
       }
     }
@@ -388,43 +421,49 @@
   function renderPalette() {
     paletteEl.innerHTML = "";
     const count = Math.max(N, 4);
-    // ensure enough colors
     while (regionColors.length < count) {
       regionColors.push(DEFAULT_COLORS[regionColors.length % DEFAULT_COLORS.length]);
     }
     for (let i = 0; i < count; i++) {
       const wrap = document.createElement("div");
       wrap.className = "swatch-wrap";
+
       const sw = document.createElement("div");
       sw.className = "swatch" + (i === activeRegion ? " active" : "");
       sw.style.background = regionColors[i];
-      sw.title = `Region ${i} — klik pilih, double-klik ubah warna`;
-      const colorInput = document.createElement("input");
-      colorInput.type = "color";
-      colorInput.value = regionColors[i];
-      colorInput.addEventListener("input", (e) => {
-        regionColors[i] = e.target.value;
-        sw.style.background = regionColors[i];
-        renderBoard();
-      });
-      sw.appendChild(colorInput);
-      sw.addEventListener("click", (e) => {
-        if (e.target === colorInput) return;
+      sw.title = `Region ${i} — klik untuk memilih`;
+      sw.addEventListener("click", () => {
         activeRegion = i;
         renderPalette();
+        updateActiveColorUI();
       });
-      sw.addEventListener("dblclick", () => colorInput.click());
+
       wrap.appendChild(sw);
+
       const label = document.createElement("span");
       label.style.fontSize = "0.65rem";
       label.style.color = "var(--muted)";
       label.textContent = i;
       wrap.appendChild(label);
+
       paletteEl.appendChild(wrap);
     }
+    updateActiveColorUI();
   }
 
-  /* -------------------- Solver (same as before) -------------------- */
+  function updateActiveColorUI() {
+    activeRegionLabel.textContent = `#${activeRegion}`;
+    activeColorPicker.value = regionColors[activeRegion] || "#888888";
+  }
+
+  // Color picker hanya mengubah warna region yang sedang aktif
+  activeColorPicker.addEventListener("input", (e) => {
+    regionColors[activeRegion] = e.target.value;
+    renderPalette();
+    renderBoard();
+  });
+
+  /* -------------------- Solver -------------------- */
   function solveCatsudoku(regionGrid, fixed, hidden) {
     const n = regionGrid.length;
     nodesExplored = 0;
@@ -589,7 +628,6 @@
     for (const [r, c] of (p.fixed || [])) fixedCats[r][c] = true;
     solution = null;
     activeRegion = 0;
-    // reset colors to default for presets
     regionColors = [...DEFAULT_COLORS];
     renderPalette();
     renderBoard();
@@ -613,7 +651,7 @@
 
   function setPreview(img) {
     currentImage = img;
-    imgPreview.src = img.src || img.toDataURL?.() || "";
+    imgPreview.src = img.src || "";
     imgPreview.style.display = "block";
     videoPreview.style.display = "none";
     btnDetect.disabled = false;
@@ -645,7 +683,7 @@
     if (f) handleFile(f);
   });
   dropZone.addEventListener("click", e => {
-    if (e.target.closest("button") || e.target.closest("input")) return;
+    if (e.target.closest("button") || e.target.closest("input") || e.target.closest("video") || e.target.closest("img")) return;
     fileInput.click();
   });
   document.getElementById("btnFile").addEventListener("click", e => { e.stopPropagation(); fileInput.click(); });
@@ -666,61 +704,7 @@
     }
   });
 
- // Camera
-document.getElementById("btnCamera").addEventListener("click", async (e) => {
-  e.stopPropagation();
-
-  // Cek secure context
-  if (!window.isSecureContext) {
-    log("Kamera hanya bisa dipakai di HTTPS atau localhost. Jangan buka lewat file:// — pakai Live Server.");
-    alert("Kamera hanya bisa di localhost / HTTPS.\n\nBuka pakai Live Server atau:\npython -m http.server");
-    return;
-  }
-
-  if (!navigator.mediaDevices?.getUserMedia) {
-    log("Browser ini tidak mendukung akses kamera.");
-    return;
-  }
-
-  try {
-    stopCamera();
-
-    let stream = null;
-    // Coba kamera belakang dulu, kalau gagal pakai kamera apa saja
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 1280 } },
-        audio: false
-      });
-    } catch (err1) {
-      console.warn("Environment camera failed, trying any camera...", err1);
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: true,
-        audio: false
-      });
-    }
-
-    cameraStream = stream;
-    videoPreview.srcObject = cameraStream;
-    videoPreview.style.display = "block";
-    imgPreview.style.display = "none";
-    btnCapture.style.display = "inline-block";
-    btnDetect.disabled = true;
-    log("Kamera aktif. Arahkan ke papan lalu tekan Ambil Foto.");
-  } catch (err) {
-    let msg = err.message;
-    if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
-      msg = "Izin kamera ditolak. Klik ikon gembok/kamera di address bar lalu izinkan.";
-    } else if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") {
-      msg = "Tidak ditemukan kamera di perangkat ini.";
-    } else if (err.name === "NotReadableError") {
-      msg = "Kamera sedang dipakai aplikasi lain.";
-    }
-    log("Kamera gagal: " + msg);
-    console.error(err);
-  }
-});
-
+  // ========== CAMERA ==========
   function stopCamera() {
     if (cameraStream) {
       cameraStream.getTracks().forEach(t => t.stop());
@@ -729,13 +713,67 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
     videoPreview.srcObject = null;
   }
 
+  document.getElementById("btnCamera").addEventListener("click", async (e) => {
+    e.stopPropagation();
+
+    if (!window.isSecureContext) {
+      log("Kamera hanya bisa di HTTPS atau localhost. Jangan buka lewat file:// — pakai Live Server.");
+      alert("Kamera hanya bisa dipakai di localhost / HTTPS.\n\nSolusi:\n1. Pakai Live Server di VS Code\n2. Atau jalankan: python -m http.server");
+      return;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      log("Browser ini tidak mendukung akses kamera.");
+      return;
+    }
+
+    try {
+      stopCamera();
+
+      let stream = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 1280 } },
+          audio: false
+        });
+      } catch (err1) {
+        console.warn("Environment camera failed, trying any camera...", err1);
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false
+        });
+      }
+
+      cameraStream = stream;
+      videoPreview.srcObject = cameraStream;
+      videoPreview.style.display = "block";
+      imgPreview.style.display = "none";
+      btnCapture.style.display = "inline-block";
+      btnDetect.disabled = true;
+      log("Kamera aktif. Arahkan ke papan lalu tekan Ambil Foto.");
+    } catch (err) {
+      let msg = err.message;
+      if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
+        msg = "Izin kamera ditolak. Klik ikon gembok/kamera di address bar lalu izinkan.";
+      } else if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") {
+        msg = "Tidak ditemukan kamera di perangkat ini.";
+      } else if (err.name === "NotReadableError") {
+        msg = "Kamera sedang dipakai aplikasi lain.";
+      } else if (err.name === "OverconstrainedError") {
+        msg = "Kamera tidak mendukung resolusi yang diminta.";
+      }
+      log("Kamera gagal: " + msg);
+      console.error(err);
+    }
+  });
+
   btnCapture.addEventListener("click", e => {
     e.stopPropagation();
     if (!cameraStream) return;
     const video = videoPreview;
     const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
     const ctx = canvas.getContext("2d");
     ctx.drawImage(video, 0, 0);
     const img = new Image();
@@ -757,12 +795,10 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
     return s[Math.floor(s.length/2)];
   }
 
-  // Simple farthest-first + Lloyd k-means for RGB points
   function kmeansRGB(points, k, maxIter = 40) {
     if (points.length === 0) return { centroids: [], labels: [] };
     k = Math.min(k, points.length);
 
-    // farthest-first seeding
     const centroids = [];
     centroids.push(points[0].slice());
     const minDist = new Float64Array(points.length).fill(Infinity);
@@ -778,7 +814,6 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
 
     const labels = new Int32Array(points.length);
     for (let iter = 0; iter < maxIter; iter++) {
-      // assign
       let changed = false;
       for (let i = 0; i < points.length; i++) {
         let best = 0, bestD = Infinity;
@@ -790,7 +825,6 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
       }
       if (!changed && iter > 2) break;
 
-      // update
       const sum = Array.from({length:k}, () => [0,0,0]);
       const cnt = new Int32Array(k);
       for (let i = 0; i < points.length; i++) {
@@ -825,17 +859,17 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
         const theta = (a / angles) * Math.PI * 2;
         const x = Math.round(cx + rad * Math.cos(theta));
         const y = Math.round(cy + rad * Math.sin(theta));
-        const d = ctx.getImageData(x, y, 1, 1).data;
-        samplesR.push(d[0]); samplesG.push(d[1]); samplesB.push(d[2]);
+        try {
+          const d = ctx.getImageData(x, y, 1, 1).data;
+          samplesR.push(d[0]); samplesG.push(d[1]); samplesB.push(d[2]);
+        } catch(e) {}
       }
     }
     return [medianChannel(samplesR), medianChannel(samplesG), medianChannel(samplesB)];
   }
 
-  // Find approximate square board by non-background density
   function findBoardBox(ctx, w, h) {
     const data = ctx.getImageData(0, 0, w, h).data;
-    // estimate background from borders
     const border = [];
     const strip = Math.max(2, Math.floor(Math.min(w,h)*0.04));
     for (let y = 0; y < h; y++) {
@@ -846,7 +880,6 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
         }
       }
     }
-    // median bg
     const bg = [
       medianChannel(border.map(p=>p[0])),
       medianChannel(border.map(p=>p[1])),
@@ -855,7 +888,7 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
 
     const rowDens = new Float64Array(h);
     const colDens = new Float64Array(w);
-    const threshold = 45*45; // squared distance
+    const threshold = 45*45;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const i = (y*w + x)*4;
@@ -866,7 +899,6 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
         }
       }
     }
-    // normalize
     for (let y=0;y<h;y++) rowDens[y] /= w;
     for (let x=0;x<w;x++) colDens[x] /= h;
 
@@ -895,22 +927,18 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
     const rowRun = findRun(rowDens, h);
     const colRun = findRun(colDens, w);
     if (!rowRun || !colRun) {
-      // fallback: whole image
       return { x: 0, y: 0, w, h };
     }
     let [y0, y1] = rowRun;
     let [x0, x1] = colRun;
     let bw = x1 - x0 + 1;
     let bh = y1 - y0 + 1;
-    // force more square
     const side = Math.min(bw, bh);
-    // center the square
     x0 = x0 + Math.floor((bw - side)/2);
     y0 = y0 + Math.floor((bh - side)/2);
     return { x: x0, y: y0, w: side, h: side };
   }
 
-  // Score possible N by looking for regular grid lines
   function detectGridN(ctx, box) {
     const steps = 400;
     const scores = {};
@@ -932,20 +960,20 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
             y2 = box.y + ((s+1) / (steps-1)) * box.h;
             x2 = x;
           }
-          const d1 = ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data;
-          const d2 = ctx.getImageData(Math.round(x2), Math.round(y2), 1, 1).data;
-          sum += Math.sqrt(rgbDist([d1[0],d1[1],d1[2]], [d2[0],d2[1],d2[2]]));
-          cnt++;
+          try {
+            const d1 = ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data;
+            const d2 = ctx.getImageData(Math.round(x2), Math.round(y2), 1, 1).data;
+            sum += Math.sqrt(rgbDist([d1[0],d1[1],d1[2]], [d2[0],d2[1],d2[2]]));
+            cnt++;
+          } catch(e) {}
         }
-        profile[s] = sum / cnt;
+        profile[s] = cnt ? sum / cnt : 0;
       }
-      // test N = 4..12
       for (let n = 4; n <= 12; n++) {
         let score = 0;
         for (let i = 1; i < n; i++) {
           const pos = (i / n) * (steps - 1);
           const idx = Math.round(pos);
-          // look for peak nearby
           let peak = 0;
           for (let d = -4; d <= 4; d++) {
             const j = idx + d;
@@ -978,17 +1006,10 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     ctx.drawImage(img, 0, 0, w, h);
 
-    // 1. Find board box
     const box = findBoardBox(ctx, w, h);
     log(`Board box perkiraan: ${box.w}×${box.h} @ (${box.x},${box.y})`);
 
-    // 2. Detect N
     let detectedN = detectGridN(ctx, box);
-    // also allow user size as override if already set and close
-    const userN = parseInt(sizeSelect.value, 10);
-    if (Math.abs(userN - detectedN) <= 1 && userN >= 4) {
-      // prefer user if very close
-    }
     log(`Grid terdeteksi ≈ ${detectedN}×${detectedN}`);
 
     N = detectedN;
@@ -998,7 +1019,6 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
     const cellW = box.w / N;
     const cellH = box.h / N;
 
-    // 3. Sample each cell (ring)
     const cellColors = [];
     const grayFlags = [];
     for (let r = 0; r < N; r++) {
@@ -1013,7 +1033,6 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
       }
     }
 
-    // 4. Collect non-gray colors for clustering
     const points = [];
     const pointPos = [];
     for (let r = 0; r < N; r++) {
@@ -1032,20 +1051,16 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
       return;
     }
 
-    // k-means with k = N
     const { centroids, labels } = kmeansRGB(points, N);
 
-    // map back
     for (let i = 0; i < pointPos.length; i++) {
       const [r, c] = pointPos[i];
       regions[r][c] = labels[i];
     }
-    // gray cells → mark hidden, assign nearest region color for completeness
     for (let r = 0; r < N; r++) {
       for (let c = 0; c < N; c++) {
         if (grayFlags[r][c]) {
           hiddenCells[r][c] = true;
-          // assign closest centroid so region count still works if needed
           let best = 0, bestD = Infinity;
           for (let k = 0; k < centroids.length; k++) {
             const d = rgbDist(cellColors[r][c], centroids[k]);
@@ -1056,7 +1071,6 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
       }
     }
 
-    // renumber regions by reading order (top-left first)
     const remap = new Map();
     let nextId = 0;
     for (let r = 0; r < N; r++) {
@@ -1067,7 +1081,6 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
       }
     }
 
-    // update palette colors from centroids (in new order)
     const invRemap = new Array(N);
     for (const [old, neu] of remap) invRemap[neu] = old;
     regionColors = [];
@@ -1079,23 +1092,22 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
       }).join("");
       regionColors.push(hex);
     }
-    // pad to 12
     while (regionColors.length < 12) regionColors.push(DEFAULT_COLORS[regionColors.length % DEFAULT_COLORS.length]);
 
-    // simple fixed-cat heuristic: center significantly darker / higher contrast than ring
     for (let r = 0; r < N; r++) {
       for (let c = 0; c < N; c++) {
         if (hiddenCells[r][c]) continue;
         const cx = Math.round(box.x + (c + 0.5) * cellW);
         const cy = Math.round(box.y + (r + 0.5) * cellH);
-        const center = ctx.getImageData(cx, cy, 1, 1).data;
-        const ring = cellColors[r][c];
-        const lumC = (center[0]+center[1]+center[2])/3;
-        const lumR = (ring[0]+ring[1]+ring[2])/3;
-        // cat icons are usually darker / more saturated in center
-        if (lumR - lumC > 35 && lumC < 140) {
-          fixedCats[r][c] = true;
-        }
+        try {
+          const center = ctx.getImageData(cx, cy, 1, 1).data;
+          const ring = cellColors[r][c];
+          const lumC = (center[0]+center[1]+center[2])/3;
+          const lumR = (ring[0]+ring[1]+ring[2])/3;
+          if (lumR - lumC > 35 && lumC < 140) {
+            fixedCats[r][c] = true;
+          }
+        } catch(e) {}
       }
     }
 
@@ -1129,6 +1141,7 @@ document.getElementById("btnCamera").addEventListener("click", async (e) => {
   /* -------------------- Events -------------------- */
   document.addEventListener("mouseup", () => { isPainting = false; });
   document.addEventListener("mouseleave", () => { isPainting = false; });
+  document.addEventListener("touchend", () => { isPainting = false; });
 
   sizeSelect.addEventListener("change", () => {
     N = parseInt(sizeSelect.value, 10);
